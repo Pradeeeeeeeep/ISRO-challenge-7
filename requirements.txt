@@ -1,0 +1,31 @@
+# ── Core scientific stack ──────────────────────────────────────────────────────
+numpy>=1.24
+pandas>=2.0
+scipy>=1.11
+
+# ── Astronomy / light curve ────────────────────────────────────────────────────
+lightkurve>=2.4
+astroquery>=0.4.6
+astropy>=5.3
+
+# ── Periodic signal detection ──────────────────────────────────────────────────
+transitleastsquares>=1.0.31
+
+# ── Transit model fitting ──────────────────────────────────────────────────────
+batman-package>=2.4.9
+emcee>=3.1          # MCMC posterior sampling
+
+# ── Machine learning ───────────────────────────────────────────────────────────
+scikit-learn>=1.3
+xgboost>=2.0
+joblib>=1.3
+
+# ── Visualisation ─────────────────────────────────────────────────────────────
+matplotlib>=3.7
+plotly>=5.17
+
+# ── Dashboard ─────────────────────────────────────────────────────────────────
+streamlit>=1.28
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+tqdm>=4.66
