@@ -211,6 +211,11 @@ def detect_signal(
 # TLS implementation
 # ---------------------------------------------------------------------------
 
+def _tls_worker(t_, f_, fe_, kw_):
+    from transitleastsquares import transitleastsquares as _tls
+    return _tls(t_, f_, fe_).power(**kw_)
+
+
 def _run_tls(
     lc: LightCurve,
     period_min: float,
@@ -260,10 +265,6 @@ def _run_tls(
     # Run in a separate process with 90s hard timeout; if it hangs fall back to BLS.
     _TLS_TIMEOUT_S = 90
 
-    def _tls_worker(t_, f_, fe_, kw_):
-        from transitleastsquares import transitleastsquares as _tls
-        return _tls(t_, f_, fe_).power(**kw_)
-
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
@@ -274,6 +275,13 @@ def _run_tls(
                     results = future.result(timeout=_TLS_TIMEOUT_S)
                 except FuturesTimeout:
                     logger.warning("TLS timed out after %ds — falling back to BLS.", _TLS_TIMEOUT_S)
+                    # Manually SIGKILL the child processes in the executor to prevent context manager from blocking
+                    for pid in list(exe._processes.keys()):
+                        try:
+                            import os, signal
+                            os.kill(pid, signal.SIGKILL)
+                        except Exception:
+                            pass
                     return CandidateSignal()
         except Exception as exc:
             logger.error("TLS failed: %s", exc)
@@ -349,12 +357,26 @@ def _run_bls(
     try:
         bls = BoxLeastSquares(t * u.day, f, dy=fe)
         period_max_safe = min(period_max, np.ptp(t) / n_transit_min)
+        
+        # Optimize frequency grid resolution to prevent excessively fine grid on long baselines.
+        # Target a maximum of 100,000 periods to run in a few seconds.
+        T = np.ptp(t)
+        min_duration = 0.16
+        target_periods = 100_000
+        freq_factor_needed = (1.0 / period_min - 1.0 / period_max_safe) * (T ** 2) / (min_duration * target_periods)
+        frequency_factor = max(5.0, freq_factor_needed)
+        
+        logger.info(
+            "Running BLS: T=%.1f d, searching periods from %.2f to %.2f d using frequency_factor=%.2f",
+            T, period_min, period_max_safe, frequency_factor
+        )
+        
         periodogram = bls.autopower(
-            0.16,              # fractional durations
+            min_duration,
             minimum_period=period_min,
             maximum_period=period_max_safe,
             objective="snr",
-            frequency_factor=5.0,  # 10x fewer periods → ~0.8s instead of 8s
+            frequency_factor=frequency_factor,
         )
     except Exception as exc:
         logger.error("BLS failed: %s", exc)
